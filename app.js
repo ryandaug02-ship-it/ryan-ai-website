@@ -3,8 +3,12 @@ const chat = document.getElementById("chat");
 const form = document.getElementById("chat-form");
 const input = document.getElementById("message");
 const welcome = document.getElementById("welcome");
-
 const sidebar = document.getElementById("sidebar");
+
+let conversation = [];
+
+let currentMode = "general";
+let isThinking = false;
 
 function addMessage(text, sender) {
   const message = document.createElement("div");
@@ -16,6 +20,7 @@ function addMessage(text, sender) {
     avatar.textContent = "R";
 
     const content = document.createElement("div");
+    content.className = "message-content";
     content.textContent = text;
 
     message.append(avatar, content);
@@ -25,56 +30,134 @@ function addMessage(text, sender) {
 
   chat.appendChild(message);
   chat.scrollTop = chat.scrollHeight;
+
+  return message;
 }
 
-function replyTo(text) {
-  const message = text.toLowerCase();
-
-  if (message.includes("hello") || message.includes("hi")) {
-    return "Hello! Welcome to Ryan AI. What can I help you with today?";
-  }
-
-  if (message.includes("password")) {
-    return "Use unique, long passwords and a trusted password manager. Enable multifactor authentication on your important accounts.";
-  }
-
-  if (message.includes("phishing") || message.includes("scam")) {
-    return "Never trust suspicious links. Check the sender and domain, and never share your password or verification codes.";
-  }
-
-  if (message.includes("hacked") || message.includes("recovery")) {
-    return "Use the official recovery page of the service. Secure your email, change reused passwords, sign out unknown sessions, and enable MFA.";
-  }
-
-  if (message.includes("wifi")) {
-    return "Use WPA2 or WPA3, change the router's default administrator password, and update its firmware.";
-  }
-
-  if (message.includes("malware") || message.includes("virus")) {
-    return "Update your device, use trusted security software, and scan for suspicious applications. Avoid unknown downloads.";
-  }
-
-  return "I'm Ryan AI, your cybersecurity learning assistant. Ask me about password safety, account protection, phishing, malware prevention, or Wi-Fi security.";
+function showThinking() {
+  const message = document.createElement("div");
+  message.className = "message assistant";
+  message.textContent = "Ryan AI is thinking...";
+  chat.appendChild(message);
+  chat.scrollTop = chat.scrollHeight;
+  return message;
 }
 
-form.addEventListener("submit", event => {
-  event.preventDefault();
+function activateMode(mode) {
+  currentMode = mode;
 
-  const text = input.value.trim();
-  if (!text) return;
+  const names = {
+    general: "General AI",
+    coding: "Coding Assistant",
+    security: "Cybersecurity Assistant",
+    recovery: "Account Recovery Assistant",
+    phishing: "Phishing Safety Assistant",
+    password: "Password Security Assistant",
+    wifi: "Wi-Fi Security Assistant"
+  };
+
+  addMessage("Switched to " + names[mode] + ".", "assistant");
+}
+
+function detectMode(text) {
+  const command = text.trim().toLowerCase();
+
+  const modes = [
+    "/coding",
+    "/security",
+    "/recovery",
+    "/phishing",
+    "/password",
+    "/wifi"
+  ];
+
+  if (!modes.includes(command)) return false;
+
+  activateMode(command.substring(1));
+  return true;
+}
+
+async function sendMessage(text) {
+  if (isThinking || !text.trim()) return;
+
+  if (detectMode(text)) return;
 
   welcome.style.display = "none";
 
   addMessage(text, "user");
-  input.value = "";
 
-  setTimeout(() => {
-    addMessage(replyTo(text), "assistant");
-  }, 400);
+  conversation.push({
+    role: "user",
+    content: text
+  });
+
+  input.value = "";
+  isThinking = true;
+
+  const loading = showThinking();
+
+  try {
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        message: text,
+        history: conversation.slice(-20),
+        mode: currentMode
+      })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "AI connection failed.");
+    }
+
+    const reply = data.reply || "I couldn't generate a response.";
+
+    loading.remove();
+
+    addMessage(reply, "assistant");
+
+    conversation.push({
+      role: "assistant",
+      content: reply
+    });
+
+  } catch (error) {
+    loading.remove();
+
+    addMessage(
+      "I couldn't connect to the AI server. Please check your connection or try again.",
+      "assistant"
+    );
+
+    console.error("Ryan AI error:", error);
+
+    conversation.pop();
+
+  } finally {
+    isThinking = false;
+    input.focus();
+  }
+}
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+
+  const text = input.value.trim();
+
+  if (!text) return;
+
+  sendMessage(text);
 });
 
 document.getElementById("new-chat").addEventListener("click", () => {
   chat.innerHTML = "";
+  conversation = [];
+  currentMode = "general";
   welcome.style.display = "block";
   input.value = "";
   sidebar.classList.remove("open");
@@ -99,6 +182,6 @@ document.querySelectorAll("[data-prompt]").forEach(button => {
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js")
-      .catch(error => console.error(error));
+      .catch(error => console.error("Service worker error:", error));
   });
 }
