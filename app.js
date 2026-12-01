@@ -40,11 +40,43 @@
     if (sidebar) sidebar.classList.remove('open');
   }
   function renderHistory() {
-    if (!historyList) return; historyList.replaceChildren();
+    if (!historyList) return;
+    historyList.replaceChildren();
     chats.forEach(chat => {
-      const button = document.createElement('button'); button.type = 'button'; button.className = 'history-item';
-      button.textContent = chat.title || 'New chat'; button.addEventListener('click', () => openChat(chat.id)); historyList.appendChild(button);
+      const item = document.createElement('div');
+      item.style.display = 'flex'; item.style.alignItems = 'center'; item.style.gap = '6px';
+      item.style.marginBottom = '6px';
+      const openButton = document.createElement('button');
+      openButton.type = 'button'; openButton.className = 'history-item';
+      openButton.textContent = chat.title || 'New chat';
+      openButton.style.flex = '1'; openButton.style.minWidth = '0';
+      openButton.addEventListener('click', () => openChat(chat.id));
+      const deleteButton = document.createElement('button');
+      deleteButton.type = 'button'; deleteButton.textContent = '×';
+      deleteButton.setAttribute('aria-label', 'Delete this conversation');
+      deleteButton.title = 'Delete this conversation';
+      deleteButton.style.minWidth = '36px'; deleteButton.style.minHeight = '36px';
+      deleteButton.addEventListener('click', () => deleteChat(chat.id));
+      item.append(openButton, deleteButton); historyList.appendChild(item);
     });
+  }
+  function deleteChat(id) {
+    const chat = chats.find(c => c.id === id);
+    if (!chat || !window.confirm(`Delete “${chat.title || 'this chat'}”?`)) return;
+    chats = chats.filter(c => c.id !== id);
+    if (currentChatId === id) {
+      currentChatId = null;
+      if (chats.length) openChat(chats[0].id); else startChat();
+    }
+    saveChats(); renderHistory();
+  }
+  function deleteAllHistory() {
+    if (!chats.length) { window.alert('There is no chat history to delete.'); return; }
+    if (!window.confirm('Delete ALL saved conversations? This cannot be undone.')) return;
+    chats = []; currentChatId = null; mode = 'general'; lastTopic = '';
+    try { localStorage.removeItem(STORAGE_KEY); } catch (e) { console.warn('Ryan AI: Could not clear saved chats', e); }
+    messages.replaceChildren(); if (welcome) welcome.style.display = '';
+    renderHistory(); startChat();
   }
   function openChat(id) {
     const chat = chats.find(c => c.id === id); if (!chat) return;
@@ -137,6 +169,16 @@
     if (matches(q, /\b(offline|internet|api|how do you work)\b/)) return 'I run inside your browser using JavaScript rules and built-in answers. I don’t send messages to an API or server. I can work offline, but I can’t understand every new question like a full online AI model.';
     lastTopic = 'general';
     return 'I want to help, bro, but I don’t have a full AI model connected. 😅 Try asking more specifically, or tell me the subject. I’m strongest at coding basics, school topics, cybersecurity, account recovery, passwords, Wi-Fi, and simple translations. Type “help” to see my features.';
+  }
+
+  // Add a Delete all button without requiring changes to index.html.
+  if (historyList && !document.getElementById('deleteAllHistory')) {
+    const clearButton = document.createElement('button');
+    clearButton.id = 'deleteAllHistory'; clearButton.type = 'button';
+    clearButton.textContent = 'Delete all history';
+    clearButton.style.width = '100%'; clearButton.style.marginBottom = '8px';
+    clearButton.addEventListener('click', deleteAllHistory);
+    historyList.parentNode.insertBefore(clearButton, historyList);
   }
 
   function setMode(next) {
